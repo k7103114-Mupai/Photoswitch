@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>圖片大喜利｜隨機圖片抽選器</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f1115" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="圖片大喜利" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #181c24;
+      --border: #2a3140;
+      --text: #f3f5f8;
+      --muted: #9aa4b2;
+      --accent: #f59e0b;
+      --accent-hover: #fbbf24;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(24, 28, 36, 0.92);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      letter-spacing: 0.04em;
+    }
+
+    .title-group p {
+      margin: 2px 0 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    button, .file-label {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      user-select: none;
+    }
+
+    button:hover, .file-label:hover {
+      border-color: var(--accent);
+    }
+
+    button:active, .file-label:active {
+      transform: scale(0.97);
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #111;
+      border-color: var(--accent);
+      font-size: 1.05rem;
+      padding: 12px 26px;
+    }
+
+    button.primary:hover {
+      background: var(--accent-hover);
+    }
+
+    button.danger {
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    input[type="file"] { display: none; }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 16px;
+    }
+
+    .stage {
+      width: 100%;
+      max-width: 1100px;
+      aspect-ratio: 16 / 9;
+      background: #07090c;
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .stage.rolling {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25), 0 20px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 24px;
+      line-height: 1.7;
+    }
+
+    .badge {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(15, 17, 21, 0.78);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      color: var(--text);
+      backdrop-filter: blur(6px);
+    }
+
+    .controls {
+      width: 100%;
+      max-width: 1100px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 16px;
+    }
+
+    .controls-left, .controls-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .toggle input {
+      accent-color: var(--accent);
+      width: 16px;
+      height: 16px;
+    }
+
+    .stats {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    body.zen-mode header,
+    body.zen-mode .controls {
+      display: none;
+    }
+
+    body.zen-mode main {
+      padding: 0;
+    }
+
+    body.zen-mode .stage {
+      max-width: 100vw;
+      height: 100vh;
+      aspect-ratio: auto;
+      border: none;
+      border-radius: 0;
+    }
+
+    .zen-exit {
+      display: none;
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      z-index: 20;
+      opacity: 0.55;
+    }
+
+    body.zen-mode .zen-exit {
+      display: inline-flex;
+    }
+
+    .drop-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(245, 158, 11, 0.16);
+      border: 4px dashed var(--accent);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      font-weight: 700;
+      pointer-events: none;
+    }
+
+    body.drag-over .drop-overlay {
+      display: flex;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-group">
+      <h1>圖片大喜利｜隨機圖片抽選器</h1>
+      <p>按空白鍵或「開始抽選」觸發隨機題卡（支援拖曳上傳、不重複模式、全螢幕投影）</p>
+    </div>
+    <div class="toolbar">
+      <label class="file-label" for="fileInput">上傳圖片（可多選）</label>
+      <input id="fileInput" type="file" accept="image/*" multiple />
+      <button id="demoBtn" type="button">載入示範題卡</button>
+      <button id="fullscreenBtn" type="button">全螢幕</button>
+      <button id="clearBtn" type="button" class="danger">清空圖庫</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="stage" id="stage">
+      <div class="badge" id="badge">尚無圖片</div>
+      <div class="empty-state" id="emptyState">
+        <strong>請先上傳圖片，或點擊右上角「載入示範題卡」試玩</strong><br />
+        也可以直接將多張圖片拖曳進視窗中
+      </div>
+      <img id="displayImg" alt="抽選圖片" style="display:none;" />
+    </div>
+
+    <div class="controls">
+      <div class="controls-left">
+        <label class="toggle">
+          <input type="checkbox" id="noRepeatToggle" checked />
+          不重複模式
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="soundToggle" checked />
+          音效
+        </label>
+        <button id="zenBtn" type="button">隱藏控制列</button>
+        <button id="resetPoolBtn" type="button">重置已抽紀錄</button>
+      </div>
+      <div class="controls-right">
+        <span class="stats" id="stats">圖庫：0 張｜已抽：0 張</span>
+        <button id="drawBtn" type="button" class="primary">開始抽選（Space）</button>
+      </div>
+    </div>
+  </main>
+
+  <button id="zenExitBtn" type="button" class="zen-exit">顯示控制列</button>
+  <div class="drop-overlay">放開滑鼠即可匯入圖片</div>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const demoBtn = document.getElementById('demoBtn');
+    const drawBtn = document.getElementById('drawBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const resetPoolBtn = document.getElementById('resetPoolBtn');
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const zenBtn = document.getElementById('zenBtn');
+    const zenExitBtn = document.getElementById('zenExitBtn');
+    const noRepeatToggle = document.getElementById('noRepeatToggle');
+    const soundToggle = document.getElementById('soundToggle');
+    const stage = document.getElementById('stage');
+    const displayImg = document.getElementById('displayImg');
+    const emptyState = document.getElementById('emptyState');
+    const badge = document.getElementById('badge');
+    const stats = document.getElementById('stats');
+
+    let images = []; // { name, src }
+    let usedIndices = new Set();
+    let isRolling = false;
+    let audioCtx = null;
+
+    function playTone(freq, duration, type = 'triangle', volume = 0.08) {
+      if (!soundToggle.checked) return;
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function updateUI() {
+      stats.textContent = `圖庫：${images.length} 張｜已抽：${usedIndices.size} 張`;
+      if (images.length === 0) {
+        displayImg.style.display = 'none';
+        emptyState.style.display = 'block';
+        badge.textContent = '尚無圖片';
+      }
+    }
+
+    function showImage(idx, labelPrefix = '') {
+      const item = images[idx];
+      if (!item) return;
+      displayImg.src = item.src;
+      displayImg.style.display = 'block';
+      emptyState.style.display = 'none';
+      badge.textContent = `${labelPrefix}#${idx + 1}｜${item.name}`;
+    }
+
+    function addFiles(fileList) {
+      const valid = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+      valid.forEach((file) => {
+        const url = URL.createObjectURL(file);
+        images.push({ name: file.name, src: url });
+      });
+      if (valid.length > 0 && displayImg.style.display === 'none') {
+        showImage(0, '預覽 ');
+      }
+      updateUI();
+    }
+
+    function createDemoCard(title, subtitle, bg1, bg2) {
+      const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+          <defs>
+            <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="${bg1}"/>
+              <stop offset="100%" stop-color="${bg2}"/>
+            </linearGradient>
+          </defs>
+          <rect width="1280" height="720" fill="url(#g)"/>
+          <rect x="48" y="48" width="1184" height="624" rx="28" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="4"/>
+          <text x="640" y="320" font-size="76" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="-apple-system, 'Noto Sans TC', sans-serif">${title}</text>
+          <text x="640" y="420" font-size="38" fill="rgba(255,255,255,0.88)" text-anchor="middle" font-family="-apple-system, 'Noto Sans TC', sans-serif">${subtitle}</text>
+        </svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    demoBtn.addEventListener('click', () => {
+      const demos = [
+        { name: '示範 01：會議室沉默', src: createDemoCard('主管說「大家自由發揮」', '全場突然安靜到能聽見冷氣聲', '#1e3a8a', '#312e81') },
+        { name: '示範 02：週五下班前', src: createDemoCard('下午 5:58 跳出新訊息', '「在嗎？有個小急件」', '#7f1d1d', '#9a3412') },
+        { name: '示範 03：減肥計畫', src: createDemoCard('剛說完今天不吃宵夜', '手已經打開外送 App', '#064e3b', '#0f766e') },
+        { name: '示範 04：貓咪凝視', src: createDemoCard('貓咪直勾勾盯著你的水杯', '下一秒你覺得會發生什麼？', '#4c1d95', '#831843') },
+        { name: '示範 05：神秘紅鈕', src: createDemoCard('寫著「絕對不要按」的按鈕', '旁邊已經磨到反光了', '#374151', '#111827') }
+      ];
+      images.push(...demos);
+      if (displayImg.style.display === 'none') showImage(images.length - demos.length, '預覽 ');
+      updateUI();
+    });
+
+    function getCandidateIndices() {
+      if (!noRepeatToggle.checked) return images.map((_, i) => i);
+      const remaining = [];
+      for (let i = 0; i < images.length; i++) {
+        if (!usedIndices.has(i)) remaining.push(i);
+      }
+      if (remaining.length === 0) {
+        usedIndices.clear();
+        return images.map((_, i) => i);
+      }
+      return remaining;
+    }
+
+    function drawRandom() {
+      if (isRolling) return;
+      if (images.length === 0) {
+        alert('請先上傳圖片，或點擊「載入示範題卡」試玩！');
+        return;
+      }
+
+      isRolling = true;
+      stage.classList.add('rolling');
+      const candidates = getCandidateIndices();
+      const targetIdx = candidates[Math.floor(Math.random() * candidates.length)];
+
+      const totalSteps = 22;
+      let step = 0;
+
+      function tick() {
+        step++;
+        if (step < totalSteps) {
+          const previewIdx = Math.floor(Math.random() * images.length);
+          showImage(previewIdx, '抽選中 ');
+          playTone(280 + step * 18, 0.045, 'square', 0.04);
+          const delay = 45 + Math.pow(step / totalSteps, 2.2) * 260;
+          setTimeout(tick, delay);
+        } else {
+          showImage(targetIdx, '抽中 ');
+          if (noRepeatToggle.checked) usedIndices.add(targetIdx);
+          updateUI();
+          playTone(587.33, 0.14, 'triangle', 0.1);
+          setTimeout(() => playTone(880, 0.28, 'triangle', 0.12), 110);
+          stage.classList.remove('rolling');
+          isRolling = false;
+        }
+      }
+
+      tick();
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      addFiles(e.target.files);
+      fileInput.value = '';
+    });
+
+    drawBtn.addEventListener('click', drawRandom);
+
+    resetPoolBtn.addEventListener('click', () => {
+      usedIndices.clear();
+      updateUI();
+    });
+
+    clearBtn.addEventListener('click', () => {
+      images = [];
+      usedIndices.clear();
+      updateUI();
+    });
+
+    fullscreenBtn.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.();
+      } else {
+        document.exitFullscreen?.();
+      }
+    });
+
+    zenBtn.addEventListener('click', () => document.body.classList.add('zen-mode'));
+    zenExitBtn.addEventListener('click', () => document.body.classList.remove('zen-mode'));
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        drawRandom();
+      }
+    });
+
+    window.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      document.body.classList.add('drag-over');
+    });
+
+    window.addEventListener('dragleave', (e) => {
+      if (e.relatedTarget === null) document.body.classList.remove('drag-over');
+    });
+
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      document.body.classList.remove('drag-over');
+      if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
+    });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

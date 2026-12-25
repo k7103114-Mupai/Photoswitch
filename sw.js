@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ogiri-picker-v2';
+const CACHE_NAME = 'ogiri-picker-v3';
 const ASSETS = [
   './',
   './index.html',

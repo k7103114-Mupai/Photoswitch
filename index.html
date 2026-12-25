@@ -261,7 +261,7 @@
   <header>
     <div class="title-group">
       <h1>圖片大喜利｜隨機圖片抽選器</h1>
-      <p>按空白鍵或「開始抽選」觸發隨機題卡（支援拖曳上傳、不重複模式、全螢幕投影）</p>
+      <p>按空白鍵或「開始抽選」觸發隨機題卡（已支援本機 IndexedDB 圖片記憶）</p>
     </div>
     <div class="toolbar">
       <label class="file-label" for="fileInput">上傳圖片（可多選）</label>
@@ -277,7 +277,7 @@
       <div class="badge" id="badge">尚無圖片</div>
       <div class="empty-state" id="emptyState">
         <strong>請先上傳圖片，或點擊右上角「載入示範題卡」試玩</strong><br />
-        也可以直接將多張圖片拖曳進視窗中
+        上傳的圖片會自動保存在這台裝置的瀏覽器中
       </div>
       <img id="displayImg" alt="抽選圖片" style="display:none;" />
     </div>
@@ -322,10 +322,97 @@
     const badge = document.getElementById('badge');
     const stats = document.getElementById('stats');
 
-    let images = []; // { name, src }
-    let usedIndices = new Set();
+    const DB_NAME = 'ogiri-db';
+    const DB_VERSION = 1;
+    const STORE_IMAGES = 'images';
+    const STORE_META = 'meta';
+
+    let images = []; // { id, name, src, source, isObjectUrl }
+    let usedIds = new Set();
     let isRolling = false;
     let audioCtx = null;
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_IMAGES)) {
+            db.createObjectStore(STORE_IMAGES, { keyPath: 'id', autoIncrement: true });
+          }
+          if (!db.objectStoreNames.contains(STORE_META)) {
+            db.createObjectStore(STORE_META, { keyPath: 'key' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveUploadedFilesToDB(files) {
+      const db = await openDB();
+      const tx = db.transaction(STORE_IMAGES, 'readwrite');
+      const store = tx.objectStore(STORE_IMAGES);
+      const inserted = [];
+
+      for (const file of files) {
+        const req = store.add({ name: file.name, blob: file, createdAt: Date.now() });
+        inserted.push(
+          new Promise((resolve, reject) => {
+            req.onsuccess = () => resolve({ id: `upload-${req.result}`, name: file.name, blob: file });
+            req.onerror = () => reject(req.error);
+          })
+        );
+      }
+
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+
+      return Promise.all(inserted);
+    }
+
+    async function loadUploadedImagesFromDB() {
+      const db = await openDB();
+      const tx = db.transaction(STORE_IMAGES, 'readonly');
+      const store = tx.objectStore(STORE_IMAGES);
+      return new Promise((resolve, reject) => {
+        const req = store.getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function clearUploadedImagesDB() {
+      const db = await openDB();
+      const tx = db.transaction(STORE_IMAGES, 'readwrite');
+      tx.objectStore(STORE_IMAGES).clear();
+      return new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function saveUsedIds(ids) {
+      const db = await openDB();
+      const tx = db.transaction(STORE_META, 'readwrite');
+      tx.objectStore(STORE_META).put({ key: 'usedIds', value: Array.from(ids) });
+      return new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function loadUsedIds() {
+      const db = await openDB();
+      const tx = db.transaction(STORE_META, 'readonly');
+      const req = tx.objectStore(STORE_META).get('usedIds');
+      return new Promise((resolve) => {
+        req.onsuccess = () => resolve(new Set(req.result?.value || []));
+        req.onerror = () => resolve(new Set());
+      });
+    }
 
     function playTone(freq, duration, type = 'triangle', volume = 0.08) {
       if (!soundToggle.checked) return;
@@ -344,7 +431,8 @@
     }
 
     function updateUI() {
-      stats.textContent = `圖庫：${images.length} 張｜已抽：${usedIndices.size} 張`;
+      const validUsedCount = images.filter((img) => usedIds.has(img.id)).length;
+      stats.textContent = `圖庫：${images.length} 張｜已抽：${validUsedCount} 張`;
       if (images.length === 0) {
         displayImg.style.display = 'none';
         emptyState.style.display = 'block';
@@ -361,14 +449,25 @@
       badge.textContent = `${labelPrefix}#${idx + 1}｜${item.name}`;
     }
 
-    function addFiles(fileList) {
+    async function addFiles(fileList) {
       const valid = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
-      valid.forEach((file) => {
-        const url = URL.createObjectURL(file);
-        images.push({ name: file.name, src: url });
+      if (valid.length === 0) return;
+
+      const saved = await saveUploadedFilesToDB(valid);
+      const firstNewIndex = images.length;
+
+      saved.forEach((rec) => {
+        images.push({
+          id: rec.id,
+          name: rec.name,
+          src: URL.createObjectURL(rec.blob),
+          source: 'upload',
+          isObjectUrl: true
+        });
       });
-      if (valid.length > 0 && displayImg.style.display === 'none') {
-        showImage(0, '預覽 ');
+
+      if (displayImg.style.display === 'none') {
+        showImage(firstNewIndex, '預覽 ');
       }
       updateUI();
     }
@@ -392,14 +491,20 @@
 
     demoBtn.addEventListener('click', () => {
       const demos = [
-        { name: '示範 01：會議室沉默', src: createDemoCard('主管說「大家自由發揮」', '全場突然安靜到能聽見冷氣聲', '#1e3a8a', '#312e81') },
-        { name: '示範 02：週五下班前', src: createDemoCard('下午 5:58 跳出新訊息', '「在嗎？有個小急件」', '#7f1d1d', '#9a3412') },
-        { name: '示範 03：減肥計畫', src: createDemoCard('剛說完今天不吃宵夜', '手已經打開外送 App', '#064e3b', '#0f766e') },
-        { name: '示範 04：貓咪凝視', src: createDemoCard('貓咪直勾勾盯著你的水杯', '下一秒你覺得會發生什麼？', '#4c1d95', '#831843') },
-        { name: '示範 05：神秘紅鈕', src: createDemoCard('寫著「絕對不要按」的按鈕', '旁邊已經磨到反光了', '#374151', '#111827') }
+        { id: 'demo-1', name: '示範 01：會議室沉默', src: createDemoCard('主管說「大家自由發揮」', '全場突然安靜到能聽見冷氣聲', '#1e3a8a', '#312e81'), source: 'demo', isObjectUrl: false },
+        { id: 'demo-2', name: '示範 02：週五下班前', src: createDemoCard('下午 5:58 跳出新訊息', '「在嗎？有個小急件」', '#7f1d1d', '#9a3412'), source: 'demo', isObjectUrl: false },
+        { id: 'demo-3', name: '示範 03：減肥計畫', src: createDemoCard('剛說完今天不吃宵夜', '手已經打開外送 App', '#064e3b', '#0f766e'), source: 'demo', isObjectUrl: false },
+        { id: 'demo-4', name: '示範 04：貓咪凝視', src: createDemoCard('貓咪直勾勾盯著你的水杯', '下一秒你覺得會發生什麼？', '#4c1d95', '#831843'), source: 'demo', isObjectUrl: false },
+        { id: 'demo-5', name: '示範 05：神秘紅鈕', src: createDemoCard('寫著「絕對不要按」的按鈕', '旁邊已經磨到反光了', '#374151', '#111827'), source: 'demo', isObjectUrl: false }
       ];
-      images.push(...demos);
-      if (displayImg.style.display === 'none') showImage(images.length - demos.length, '預覽 ');
+
+      const existingIds = new Set(images.map((item) => item.id));
+      const toAdd = demos.filter((d) => !existingIds.has(d.id));
+      if (toAdd.length === 0) return;
+
+      const startIdx = images.length;
+      images.push(...toAdd);
+      if (displayImg.style.display === 'none') showImage(startIdx, '預覽 ');
       updateUI();
     });
 
@@ -407,10 +512,11 @@
       if (!noRepeatToggle.checked) return images.map((_, i) => i);
       const remaining = [];
       for (let i = 0; i < images.length; i++) {
-        if (!usedIndices.has(i)) remaining.push(i);
+        if (!usedIds.has(images[i].id)) remaining.push(i);
       }
       if (remaining.length === 0) {
-        usedIndices.clear();
+        usedIds.clear();
+        saveUsedIds(usedIds).catch(() => {});
         return images.map((_, i) => i);
       }
       return remaining;
@@ -440,8 +546,12 @@
           const delay = 45 + Math.pow(step / totalSteps, 2.2) * 260;
           setTimeout(tick, delay);
         } else {
+          const picked = images[targetIdx];
           showImage(targetIdx, '抽中 ');
-          if (noRepeatToggle.checked) usedIndices.add(targetIdx);
+          if (noRepeatToggle.checked && picked) {
+            usedIds.add(picked.id);
+            saveUsedIds(usedIds).catch(() => {});
+          }
           updateUI();
           playTone(587.33, 0.14, 'triangle', 0.1);
           setTimeout(() => playTone(880, 0.28, 'triangle', 0.12), 110);
@@ -453,21 +563,27 @@
       tick();
     }
 
-    fileInput.addEventListener('change', (e) => {
-      addFiles(e.target.files);
+    fileInput.addEventListener('change', async (e) => {
+      await addFiles(e.target.files);
       fileInput.value = '';
     });
 
     drawBtn.addEventListener('click', drawRandom);
 
-    resetPoolBtn.addEventListener('click', () => {
-      usedIndices.clear();
+    resetPoolBtn.addEventListener('click', async () => {
+      usedIds.clear();
+      await saveUsedIds(usedIds);
       updateUI();
     });
 
-    clearBtn.addEventListener('click', () => {
+    clearBtn.addEventListener('click', async () => {
+      images.forEach((item) => {
+        if (item.isObjectUrl) URL.revokeObjectURL(item.src);
+      });
       images = [];
-      usedIndices.clear();
+      usedIds.clear();
+      await clearUploadedImagesDB();
+      await saveUsedIds(usedIds);
       updateUI();
     });
 
@@ -498,16 +614,43 @@
       if (e.relatedTarget === null) document.body.classList.remove('drag-over');
     });
 
-    window.addEventListener('drop', (e) => {
+    window.addEventListener('drop', async (e) => {
       e.preventDefault();
       document.body.classList.remove('drag-over');
-      if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
+      if (e.dataTransfer?.files?.length) await addFiles(e.dataTransfer.files);
     });
+
+    async function restoreSavedState() {
+      try {
+        const [savedRecords, savedUsedIds] = await Promise.all([
+          loadUploadedImagesFromDB(),
+          loadUsedIds()
+        ]);
+        usedIds = savedUsedIds;
+
+        if (savedRecords.length > 0) {
+          images = savedRecords.map((rec) => ({
+            id: `upload-${rec.id}`,
+            name: rec.name,
+            src: URL.createObjectURL(rec.blob),
+            source: 'upload',
+            isObjectUrl: true
+          }));
+          showImage(0, '已記憶 ');
+        }
+        updateUI();
+      } catch (err) {
+        console.error('Restore IndexedDB failed:', err);
+      }
+    }
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
+        restoreSavedState();
       });
+    } else {
+      window.addEventListener('load', restoreSavedState);
     }
   </script>
 </body>

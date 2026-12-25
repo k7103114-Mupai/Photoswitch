@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>圖片大喜利｜隨機圖片抽選器</title>
+  <title>圖片大喜利｜隨機圖片＆題庫抽選器</title>
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#0f1115" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -26,7 +26,7 @@
 
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
@@ -165,6 +165,10 @@
       font-size: 0.8rem;
       color: var(--text);
       backdrop-filter: blur(6px);
+      max-width: calc(100% - 24px);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .controls {
@@ -260,13 +264,13 @@
 <body>
   <header>
     <div class="title-group">
-      <h1>圖片大喜利｜隨機圖片抽選器</h1>
-      <p>按空白鍵或「開始抽選」觸發隨機題卡（已支援本機 IndexedDB 圖片記憶）</p>
+      <h1>圖片大喜利｜隨機圖片＆題庫抽選器</h1>
+      <p>按空白鍵或「開始抽選」觸發隨機題卡（支援 130 題內建題庫 ＋ 自訂圖片混抽）</p>
     </div>
     <div class="toolbar">
       <label class="file-label" for="fileInput">上傳圖片（可多選）</label>
       <input id="fileInput" type="file" accept="image/*" multiple />
-      <button id="demoBtn" type="button">載入示範題卡</button>
+      <button id="demoBtn" type="button">載入 130 題內建題庫</button>
       <button id="fullscreenBtn" type="button">全螢幕</button>
       <button id="clearBtn" type="button" class="danger">清空圖庫</button>
     </div>
@@ -274,12 +278,12 @@
 
   <main>
     <div class="stage" id="stage">
-      <div class="badge" id="badge">尚無圖片</div>
+      <div class="badge" id="badge">尚無題卡</div>
       <div class="empty-state" id="emptyState">
-        <strong>請先上傳圖片，或點擊右上角「載入示範題卡」試玩</strong><br />
-        上傳的圖片會自動保存在這台裝置的瀏覽器中
+        <strong>請先點擊右上角「載入 130 題內建題庫」，或上傳圖片</strong><br />
+        也可以直接將多張圖片從電腦拖曳進視窗中
       </div>
-      <img id="displayImg" alt="抽選圖片" style="display:none;" />
+      <img id="displayImg" alt="抽選題卡" style="display:none;" />
     </div>
 
     <div class="controls">
@@ -296,7 +300,7 @@
         <button id="resetPoolBtn" type="button">重置已抽紀錄</button>
       </div>
       <div class="controls-right">
-        <span class="stats" id="stats">圖庫：0 張｜已抽：0 張</span>
+        <span class="stats" id="stats">題庫：0 張｜已抽：0 張</span>
         <button id="drawBtn" type="button" class="primary">開始抽選（Space）</button>
       </div>
     </div>
@@ -326,6 +330,160 @@
     const DB_VERSION = 1;
     const STORE_IMAGES = 'images';
     const STORE_META = 'meta';
+
+    const BUILTIN_PROMPTS = [
+      // 經典自由發揮 30 題
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '世界上最沒有必要舉辦的比賽是什麼' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '請說出一件生活中的狠人行為' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '烏龜怕鐵鎚，雨唐怕什麼?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '算命師看著你的面相說了什麼?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '用最可愛的語氣說一句最糟糕的話' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '三個人喝醉會大吵大鬧，那12個人喝醉會怎樣?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '如果有一個專門浪費時間的職業，工作內容是什麼?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '請說出一個直男看不懂的東西' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '鄰居每天都在敲木魚怎麼辦?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '說出一個讓人完全不想看的電影片名' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '順著說出兩個字讓現場冷掉' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '多啦A夢讓人最意外的結局是什麼?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '剪刀多了什麼功能會讓大家覺得沒必要?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '"讓我來"什麼樣的情境會讓你說出這句話' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '被狗討厭了請問為什麼?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '請說一句你覺得沒有人會記得的話' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '香蕉國王最近的煩惱是什麼?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '突然間清醒請問做了什麼夢?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '世界上最低級的一句話是什麼?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '每個禮拜87次是什麼的次數?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '濕搓沖捧擦新增一個沒必要的步驟 請問是?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '大聲喊出一件羞恥的事' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '阿嬤在社群發了討拍文 內容是?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '用饒舌的方式讚美XX' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '考古學家挖出原始人寫的石板翻譯後的意思是?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '特斯拉做出自動駕駛後下一步是要自動什麼?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '吃XX配什麼會拉肚子?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '貓貓死前最後一句話是什麼?' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '請擺出一個被男友拍壞的女友失敗照片' },
+      { cat: '經典自由發揮', bg1: '#1e3a8a', bg2: '#312e81', q: '請說出一件不犯法但有病的事' },
+
+      // 第一類｜無厘頭腦洞題
+      { cat: '第一類｜無厘頭腦洞題', bg1: '#312e81', bg2: '#4c1d95', q: '如果馬桶會說話，它最常抱怨什麼？' },
+      { cat: '第一類｜無厘頭腦洞題', bg1: '#312e81', bg2: '#4c1d95', q: '世界上最不適合當老闆的動物是什麼？' },
+      { cat: '第一類｜無厘頭腦洞題', bg1: '#312e81', bg2: '#4c1d95', q: '如果你的影子突然離職，原因會是什麼？' },
+      { cat: '第一類｜無厘頭腦洞題', bg1: '#312e81', bg2: '#4c1d95', q: '請說出一個讓外星人覺得地球很落後的東西。' },
+      { cat: '第一類｜無厘頭腦洞題', bg1: '#312e81', bg2: '#4c1d95', q: '如果有一天全世界的人都只能用鼻子說話，會發生什麼事？' },
+      { cat: '第一類｜無厘頭腦洞題', bg1: '#312e81', bg2: '#4c1d95', q: '請說出一個最沒有說服力的超能力。' },
+      { cat: '第一類｜無厘頭腦洞題', bg1: '#312e81', bg2: '#4c1d95', q: '如果你的手機突然開始說教，它會說什麼？' },
+      { cat: '第一類｜無厘頭腦洞題', bg1: '#312e81', bg2: '#4c1d95', q: '哪一種動物最適合當里長？' },
+      { cat: '第一類｜無厘頭腦洞題', bg1: '#312e81', bg2: '#4c1d95', q: '如果人生可以退貨，你最想退掉什麼？' },
+      { cat: '第一類｜無厘頭腦洞題', bg1: '#312e81', bg2: '#4c1d95', q: '請幫一隻蟑螂取一個貴族名字。' },
+
+      // 第二類｜荒謬情境題
+      { cat: '第二類｜荒謬情境題', bg1: '#7f1d1d', bg2: '#9a3412', q: '你在電梯裡放了一個屁，結果電梯開始鼓掌，為什麼？' },
+      { cat: '第二類｜荒謬情境題', bg1: '#7f1d1d', bg2: '#9a3412', q: '老闆突然說要幫你加薪，但有一個條件，會是什麼？' },
+      { cat: '第二類｜荒謬情境題', bg1: '#7f1d1d', bg2: '#9a3412', q: '如果你在婚禮上突然被新郎叫爸爸，你會怎麼辦？' },
+      { cat: '第二類｜荒謬情境題', bg1: '#7f1d1d', bg2: '#9a3412', q: '半夜三點有人敲門，打開發現是昨天的自己，你會說什麼？' },
+      { cat: '第二類｜荒謬情境題', bg1: '#7f1d1d', bg2: '#9a3412', q: '如果你被抓去參加一場奇怪的選秀，表演項目會是什麼？' },
+      { cat: '第二類｜荒謬情境題', bg1: '#7f1d1d', bg2: '#9a3412', q: '你去餐廳吃飯，老闆突然跪下來，為什麼？' },
+      { cat: '第二類｜荒謬情境題', bg1: '#7f1d1d', bg2: '#9a3412', q: '如果你明天醒來變成一隻雞，第一件事會做什麼？' },
+      { cat: '第二類｜荒謬情境題', bg1: '#7f1d1d', bg2: '#9a3412', q: '你去面試，面試官問你有什麼缺點，你要怎麼回答才能直接錄取？' },
+      { cat: '第二類｜荒謬情境題', bg1: '#7f1d1d', bg2: '#9a3412', q: '如果你的前任突然變成你的主管，你會怎麼稱呼他？' },
+      { cat: '第二類｜荒謬情境題', bg1: '#7f1d1d', bg2: '#9a3412', q: '你在醫院醒來，醫生說你只剩下三分鐘可以講話，你會說什麼？' },
+
+      // 第三類｜生活狠人題
+      { cat: '第三類｜生活狠人題', bg1: '#064e3b', bg2: '#0f766e', q: '請說出一個讓全家人都沉默的行為。' },
+      { cat: '第三類｜生活狠人題', bg1: '#064e3b', bg2: '#0f766e', q: '什麼行為可以證明一個人真的沒有在怕？' },
+      { cat: '第三類｜生活狠人題', bg1: '#064e3b', bg2: '#0f766e', q: '請說出一件你覺得只有瘋子才會做的省錢方式。' },
+      { cat: '第三類｜生活狠人題', bg1: '#064e3b', bg2: '#0f766e', q: '有什麼事情別人做叫白目，你做叫有個性？' },
+      { cat: '第三類｜生活狠人題', bg1: '#064e3b', bg2: '#0f766e', q: '請說出一個最不尊重食物的行為。' },
+      { cat: '第三類｜生活狠人題', bg1: '#064e3b', bg2: '#0f766e', q: '什麼行為會讓便利商店店員想立刻離職？' },
+      { cat: '第三類｜生活狠人題', bg1: '#064e3b', bg2: '#0f766e', q: '請說出一個讓朋友想封鎖你的理由。' },
+      { cat: '第三類｜生活狠人題', bg1: '#064e3b', bg2: '#0f766e', q: '有什麼事情做完之後，連自己都想報警？' },
+      { cat: '第三類｜生活狠人題', bg1: '#064e3b', bg2: '#0f766e', q: '請說出一個最沒禮貌但又很難反駁的行為。' },
+      { cat: '第三類｜生活狠人題', bg1: '#064e3b', bg2: '#0f766e', q: '什麼行為可以讓你瞬間失去所有朋友？' },
+
+      // 第四類｜奇怪的假設題
+      { cat: '第四類｜奇怪的假設題', bg1: '#155e75', bg2: '#1d4ed8', q: '如果豬會飛，航空公司最先推出什麼服務？' },
+      { cat: '第四類｜奇怪的假設題', bg1: '#155e75', bg2: '#1d4ed8', q: '如果全世界的冰箱都開始罷工，誰會最崩潰？' },
+      { cat: '第四類｜奇怪的假設題', bg1: '#155e75', bg2: '#1d4ed8', q: '如果你可以跟一種食物結婚，你會選什麼？為什麼？' },
+      { cat: '第四類｜奇怪的假設題', bg1: '#155e75', bg2: '#1d4ed8', q: '如果你的肚子會播放音樂，最常播放哪一首？' },
+      { cat: '第四類｜奇怪的假設題', bg1: '#155e75', bg2: '#1d4ed8', q: '如果月亮有情緒，它最討厭地球上的什麼事？' },
+      { cat: '第四類｜奇怪的假設題', bg1: '#155e75', bg2: '#1d4ed8', q: '如果每個人出生都自帶一個標籤，你的標籤會寫什麼？' },
+      { cat: '第四類｜奇怪的假設題', bg1: '#155e75', bg2: '#1d4ed8', q: '如果蚊子有公司，它們的員工福利是什麼？' },
+      { cat: '第四類｜奇怪的假設題', bg1: '#155e75', bg2: '#1d4ed8', q: '如果你的屁可以換錢，你會怎麼經營這門生意？' },
+      { cat: '第四類｜奇怪的假設題', bg1: '#155e75', bg2: '#1d4ed8', q: '如果全世界只能保留一種表情符號，你會留下哪個？' },
+      { cat: '第四類｜奇怪的假設題', bg1: '#155e75', bg2: '#1d4ed8', q: '如果你的人生是一款遊戲，最難過的關卡是什麼？' },
+
+      // 第五類｜嘴巴比腦袋快題
+      { cat: '第五類｜嘴巴比腦袋快題', bg1: '#701a75', bg2: '#9d174d', q: '請用五個字形容一個很討人厭的人。' },
+      { cat: '第五類｜嘴巴比腦袋快題', bg1: '#701a75', bg2: '#9d174d', q: '請說出一個聽起來很高級但其實很廢的詞。' },
+      { cat: '第五類｜嘴巴比腦袋快題', bg1: '#701a75', bg2: '#9d174d', q: '用最霸氣的語氣說出一件很卑微的事。' },
+      { cat: '第五類｜嘴巴比腦袋快題', bg1: '#701a75', bg2: '#9d174d', q: '請說出一句讓主管聽了想哭的話。' },
+      { cat: '第五類｜嘴巴比腦袋快題', bg1: '#701a75', bg2: '#9d174d', q: '用偶像劇男主角的語氣說一句拒絕別人的話。' },
+      { cat: '第五類｜嘴巴比腦袋快題', bg1: '#701a75', bg2: '#9d174d', q: '請說一句聽起來像在稱讚，其實是在罵人的話。' },
+      { cat: '第五類｜嘴巴比腦袋快題', bg1: '#701a75', bg2: '#9d174d', q: '用最嚴肅的表情說出一個冷笑話。' },
+      { cat: '第五類｜嘴巴比腦袋快題', bg1: '#701a75', bg2: '#9d174d', q: '請用八個字形容你的感情生活。' },
+      { cat: '第五類｜嘴巴比腦袋快題', bg1: '#701a75', bg2: '#9d174d', q: '用最深情的語氣唸出一個超商商品名稱。' },
+      { cat: '第五類｜嘴巴比腦袋快題', bg1: '#701a75', bg2: '#9d174d', q: '請說出一句讓大家不知道該不該鼓掌的話。' },
+
+      // 第六類｜奇葩問答題
+      { cat: '第六類｜奇葩問答題', bg1: '#713f12', bg2: '#9a3412', q: '為什麼企鵝走路看起來很像欠錢？' },
+      { cat: '第六類｜奇葩問答題', bg1: '#713f12', bg2: '#9a3412', q: '為什麼洗衣機不會得憂鬱症？' },
+      { cat: '第六類｜奇葩問答題', bg1: '#713f12', bg2: '#9a3412', q: '如果蚊子叮到吸血鬼，誰會比較吃虧？' },
+      { cat: '第六類｜奇葩問答題', bg1: '#713f12', bg2: '#9a3412', q: '為什麼便利商店的店員不會被茶葉蛋燻到失去理智？' },
+      { cat: '第六類｜奇葩問答題', bg1: '#713f12', bg2: '#9a3412', q: '如果一隻鴨子突然跟你借錢，你會借嗎？' },
+      { cat: '第六類｜奇葩問答題', bg1: '#713f12', bg2: '#9a3412', q: '為什麼冰塊從來不參加游泳比賽？' },
+      { cat: '第六類｜奇葩問答題', bg1: '#713f12', bg2: '#9a3412', q: '如果鬼也要繳房租，它們會住在哪裡？' },
+      { cat: '第六類｜奇葩問答題', bg1: '#713f12', bg2: '#9a3412', q: '為什麼魚從來不會被自己的口臭嚇到？' },
+      { cat: '第六類｜奇葩問答題', bg1: '#713f12', bg2: '#9a3412', q: '如果馬桶有國籍，它最想移民去哪裡？' },
+      { cat: '第六類｜奇葩問答題', bg1: '#713f12', bg2: '#9a3412', q: '如果你家的掃地機器人開始反抗，你覺得它會先攻擊誰？' },
+
+      // 第七類｜反差與地獄梗題
+      { cat: '第七類｜反差與地獄梗題', bg1: '#1f2937', bg2: '#3f3f46', q: '請說出一句最不適合在告別式講的話。' },
+      { cat: '第七類｜反差與地獄梗題', bg1: '#1f2937', bg2: '#3f3f46', q: '如果死神今天請假，誰要代班？' },
+      { cat: '第七類｜反差與地獄梗題', bg1: '#1f2937', bg2: '#3f3f46', q: '請說出一個讓鬼聽了都想搬家的理由。' },
+      { cat: '第七類｜反差與地獄梗題', bg1: '#1f2937', bg2: '#3f3f46', q: '如果你被判定是世界上最沒用的人，頒獎典禮會怎麼介紹你？' },
+      { cat: '第七類｜反差與地獄梗題', bg1: '#1f2937', bg2: '#3f3f46', q: '請說出一件連小偷都不想偷的東西。' },
+      { cat: '第七類｜反差與地獄梗題', bg1: '#1f2937', bg2: '#3f3f46', q: '如果人生有客服專線，你第一通電話會抱怨什麼？' },
+      { cat: '第七類｜反差與地獄梗題', bg1: '#1f2937', bg2: '#3f3f46', q: '請說出一句讓醫生聽了想轉行的話。' },
+      { cat: '第七類｜反差與地獄梗題', bg1: '#1f2937', bg2: '#3f3f46', q: '如果你家祖先突然託夢，結果只是要你幫忙什麼？' },
+      { cat: '第七類｜反差與地獄梗題', bg1: '#1f2937', bg2: '#3f3f46', q: '請說出一個最不值得被寫進歷史課本的事件。' },
+      { cat: '第七類｜反差與地獄梗題', bg1: '#1f2937', bg2: '#3f3f46', q: '如果你的墓誌銘只能寫六個字，你會寫什麼？' },
+
+      // 第八類｜腦筋急轉彎失控題
+      { cat: '第八類｜腦筋急轉彎失控題', bg1: '#365314', bg2: '#14532d', q: '請說出一個比遲到更嚴重的事情。' },
+      { cat: '第八類｜腦筋急轉彎失控題', bg1: '#365314', bg2: '#14532d', q: '世界上最難吃的甜點應該叫什麼名字？' },
+      { cat: '第八類｜腦筋急轉彎失控題', bg1: '#365314', bg2: '#14532d', q: '如果要發明一個完全沒用的家電，你會發明什麼？' },
+      { cat: '第八類｜腦筋急轉彎失控題', bg1: '#365314', bg2: '#14532d', q: '請說出一個不應該出現在婚禮上的表演。' },
+      { cat: '第八類｜腦筋急轉彎失控題', bg1: '#365314', bg2: '#14532d', q: '如果要把一個人惹毛，只需要說哪五個字？' },
+      { cat: '第八類｜腦筋急轉彎失控題', bg1: '#365314', bg2: '#14532d', q: '請說出一個讓人聽了就想離開地球的職業。' },
+      { cat: '第八類｜腦筋急轉彎失控題', bg1: '#365314', bg2: '#14532d', q: '什麼東西買了之後，會讓你覺得自己智商有問題？' },
+      { cat: '第八類｜腦筋急轉彎失控題', bg1: '#365314', bg2: '#14532d', q: '如果要幫你的黑歷史取一個電影名稱，叫什麼？' },
+      { cat: '第八類｜腦筋急轉彎失控題', bg1: '#365314', bg2: '#14532d', q: '請說出一個最不適合用來告白的地點。' },
+      { cat: '第八類｜腦筋急轉彎失控題', bg1: '#365314', bg2: '#14532d', q: '如果你可以刪除世界上一個聲音，你會刪除什麼？' },
+
+      // 第九類｜即興表演題
+      { cat: '第九類｜即興表演題', bg1: '#881337', bg2: '#9f1239', q: '用嬰兒的語氣宣布公司倒閉。' },
+      { cat: '第九類｜即興表演題', bg1: '#881337', bg2: '#9f1239', q: '模仿一個剛發現自己沒錢的人。' },
+      { cat: '第九類｜即興表演題', bg1: '#881337', bg2: '#9f1239', q: '用主播的語氣報導你今天拉肚子的新聞。' },
+      { cat: '第九類｜即興表演題', bg1: '#881337', bg2: '#9f1239', q: '假裝你是一個正在推銷空氣的業務。' },
+      { cat: '第九類｜即興表演題', bg1: '#881337', bg2: '#9f1239', q: '用最有自信的語氣說出一件你完全不會的事。' },
+      { cat: '第九類｜即興表演題', bg1: '#881337', bg2: '#9f1239', q: '模仿一個第一次看到智慧型手機的原始人。' },
+      { cat: '第九類｜即興表演題', bg1: '#881337', bg2: '#9f1239', q: '用偶像劇的方式跟一顆茶葉蛋告白。' },
+      { cat: '第九類｜即興表演題', bg1: '#881337', bg2: '#9f1239', q: '假裝你是老闆，宣布公司明天開始全部改成用爬的上班。' },
+      { cat: '第九類｜即興表演題', bg1: '#881337', bg2: '#9f1239', q: '用頒獎典禮的語氣介紹今天最廢的員工。' },
+      { cat: '第九類｜即興表演題', bg1: '#881337', bg2: '#9f1239', q: '請用最委屈的語氣，向一雙襪子道歉。' },
+
+      // 第十類｜超展開神經病題
+      { cat: '第十類｜超展開神經病題', bg1: '#4a044e', bg2: '#1e1b4b', q: '如果你的前世是一個生活用品，你覺得會是什麼？' },
+      { cat: '第十類｜超展開神經病題', bg1: '#4a044e', bg2: '#1e1b4b', q: '請說出一個讓玉皇大帝都想辭職的理由。' },
+      { cat: '第十類｜超展開神經病題', bg1: '#4a044e', bg2: '#1e1b4b', q: '如果你被外星人綁架，最後卻被退貨，原因是什麼？' },
+      { cat: '第十類｜超展開神經病題', bg1: '#4a044e', bg2: '#1e1b4b', q: '請說出一個讓全世界的狗都想聯合起來抗議的政策。' },
+      { cat: '第十類｜超展開神經病題', bg1: '#4a044e', bg2: '#1e1b4b', q: '如果你的腦袋有使用說明書，第一條警告是什麼？' },
+      { cat: '第十類｜超展開神經病題', bg1: '#4a044e', bg2: '#1e1b4b', q: '請說出一個讓人聽完想立刻去洗澡的職業名稱。' },
+      { cat: '第十類｜超展開神經病題', bg1: '#4a044e', bg2: '#1e1b4b', q: '如果你的人生可以按暫停鍵，你最想暫停在哪個尷尬時刻？' },
+      { cat: '第十類｜超展開神經病題', bg1: '#4a044e', bg2: '#1e1b4b', q: '假設你中了樂透，但獎品是一輩子只能吃同一道菜，你會選什麼？' },
+      { cat: '第十類｜超展開神經病題', bg1: '#4a044e', bg2: '#1e1b4b', q: '如果你必須用一種動物代表你的工作狀態，你會選什麼？為什麼？' },
+      { cat: '第十類｜超展開神經病題', bg1: '#4a044e', bg2: '#1e1b4b', q: '請說出一句話，讓現場所有人都覺得你今天不太正常。' }
+    ];
 
     let images = []; // { id, name, src, source, isObjectUrl }
     let usedIds = new Set();
@@ -414,6 +572,48 @@
       });
     }
 
+    function escapeXml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function wrapText(text, maxChars = 15) {
+      const lines = [];
+      for (let i = 0; i < text.length; i += maxChars) {
+        lines.push(text.slice(i, i + maxChars));
+      }
+      return lines;
+    }
+
+    function createTextCard(category, question, bg1, bg2) {
+      const lines = wrapText(question, question.length > 26 ? 16 : 14);
+      const fontSize = lines.length >= 3 ? 52 : (question.length > 18 ? 60 : 68);
+      const lineHeight = fontSize * 1.38;
+      const startY = 390 - ((lines.length - 1) * lineHeight) / 2;
+
+      const textNodes = lines
+        .map((line, i) => `<text x="640" y="${startY + i * lineHeight}" font-size="${fontSize}" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="middle" font-family="-apple-system, 'Noto Sans TC', 'Microsoft JhengHei', sans-serif">${escapeXml(line)}</text>`)
+        .join('');
+
+      const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+          <defs>
+            <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="${bg1}"/>
+              <stop offset="100%" stop-color="${bg2}"/>
+            </linearGradient>
+          </defs>
+          <rect width="1280" height="720" fill="url(#g)"/>
+          <rect x="44" y="44" width="1192" height="632" rx="28" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="4"/>
+          <text x="640" y="136" font-size="30" font-weight="600" fill="rgba(255,255,255,0.8)" text-anchor="middle" font-family="-apple-system, 'Noto Sans TC', 'Microsoft JhengHei', sans-serif">${escapeXml(category)}</text>
+          ${textNodes}
+        </svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
     function playTone(freq, duration, type = 'triangle', volume = 0.08) {
       if (!soundToggle.checked) return;
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -432,11 +632,11 @@
 
     function updateUI() {
       const validUsedCount = images.filter((img) => usedIds.has(img.id)).length;
-      stats.textContent = `圖庫：${images.length} 張｜已抽：${validUsedCount} 張`;
+      stats.textContent = `題庫：${images.length} 張｜已抽：${validUsedCount} 張`;
       if (images.length === 0) {
         displayImg.style.display = 'none';
         emptyState.style.display = 'block';
-        badge.textContent = '尚無圖片';
+        badge.textContent = '尚無題卡';
       }
     }
 
@@ -472,34 +672,23 @@
       updateUI();
     }
 
-    function createDemoCard(title, subtitle, bg1, bg2) {
-      const svg = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
-          <defs>
-            <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="${bg1}"/>
-              <stop offset="100%" stop-color="${bg2}"/>
-            </linearGradient>
-          </defs>
-          <rect width="1280" height="720" fill="url(#g)"/>
-          <rect x="48" y="48" width="1184" height="624" rx="28" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="4"/>
-          <text x="640" y="320" font-size="76" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="-apple-system, 'Noto Sans TC', sans-serif">${title}</text>
-          <text x="640" y="420" font-size="38" fill="rgba(255,255,255,0.88)" text-anchor="middle" font-family="-apple-system, 'Noto Sans TC', sans-serif">${subtitle}</text>
-        </svg>`;
-      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-    }
-
     demoBtn.addEventListener('click', () => {
-      const demos = [
-        { id: 'demo-1', name: '示範 01：會議室沉默', src: createDemoCard('主管說「大家自由發揮」', '全場突然安靜到能聽見冷氣聲', '#1e3a8a', '#312e81'), source: 'demo', isObjectUrl: false },
-        { id: 'demo-2', name: '示範 02：週五下班前', src: createDemoCard('下午 5:58 跳出新訊息', '「在嗎？有個小急件」', '#7f1d1d', '#9a3412'), source: 'demo', isObjectUrl: false },
-        { id: 'demo-3', name: '示範 03：減肥計畫', src: createDemoCard('剛說完今天不吃宵夜', '手已經打開外送 App', '#064e3b', '#0f766e'), source: 'demo', isObjectUrl: false },
-        { id: 'demo-4', name: '示範 04：貓咪凝視', src: createDemoCard('貓咪直勾勾盯著你的水杯', '下一秒你覺得會發生什麼？', '#4c1d95', '#831843'), source: 'demo', isObjectUrl: false },
-        { id: 'demo-5', name: '示範 05：神秘紅鈕', src: createDemoCard('寫著「絕對不要按」的按鈕', '旁邊已經磨到反光了', '#374151', '#111827'), source: 'demo', isObjectUrl: false }
-      ];
-
       const existingIds = new Set(images.map((item) => item.id));
-      const toAdd = demos.filter((d) => !existingIds.has(d.id));
+      const toAdd = [];
+
+      BUILTIN_PROMPTS.forEach((item, index) => {
+        const id = `builtin-${index + 1}`;
+        if (!existingIds.has(id)) {
+          toAdd.push({
+            id,
+            name: `${item.cat}｜${item.q}`,
+            src: createTextCard(item.cat, item.q, item.bg1, item.bg2),
+            source: 'builtin',
+            isObjectUrl: false
+          });
+        }
+      });
+
       if (toAdd.length === 0) return;
 
       const startIdx = images.length;
@@ -525,7 +714,7 @@
     function drawRandom() {
       if (isRolling) return;
       if (images.length === 0) {
-        alert('請先上傳圖片，或點擊「載入示範題卡」試玩！');
+        alert('請先點擊「載入 130 題內建題庫」或上傳圖片！');
         return;
       }
 
